@@ -321,8 +321,8 @@ distributions.each { distro ->
                                     export TMPDIR="/tmp/build-''' + uniqueBuildId + '''"
                                     mkdir -p "$DH_INTERNAL_BUILDDIR" "$TMPDIR"
                                 '''
-                                withEnv(["BUILDVER=${buildVer}"]) {
-                                    sh 'dch -b -v "$BUILDVER"'
+                                withEnv(["BUILDVER=${buildVer}", "DEBEMAIL=info@vitexsoftware.cz", "DEBFULLNAME=Vítězslav Dvořák"]) {
+                                    sh 'export EDITOR=true && dch -b -v "$BUILDVER"'
                                 }
                                 sh 'sudo apt-get update --allow-releaseinfo-change'
                                 sh 'sudo rm -rf debian/$(dpkg-parsechangelog --show-field Source)/ debian/.debhelper/ debian/tmp/'

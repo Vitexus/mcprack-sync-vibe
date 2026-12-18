@@ -1,5 +1,6 @@
 mcprack-sync-vibe (1.1.0) unstable; urgency=low
 
   * Initial release.
+  * Fix Ubuntu Jammy build with legacy setuptools metadata (setup.cfg).
 
  -- Vítězslav Dvořák <info@vitexsoftware.cz>  Mon, 18 Dec 2026 00:00:00 +0100

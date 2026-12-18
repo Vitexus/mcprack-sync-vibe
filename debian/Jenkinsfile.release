@@ -12,10 +12,10 @@
 String[] distributions = [
 			'debian:bookworm',
 			'debian:trixie',
-			// 'debian:forky', // Disabled: python3-mcprack-client not yet available
+			// 'debian:forky', // Disabled: python3-mcprack-client not yet available for forky
 			'ubuntu:jammy',
 			'ubuntu:noble',
-			// 'ubuntu:resolute', // Disabled: python3-mcprack-client not yet available
+			'ubuntu:resolute',
 ]
 
 String[] architectures = [] // inferred from debian/control: 'all' -> amd64

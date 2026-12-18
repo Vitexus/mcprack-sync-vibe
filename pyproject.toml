@@ -23,7 +23,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Topic :: Utilities",
 ]
-depends = [
+dependencies = [
     "mcprack-client >= 1.1.0",
     "tomli",
     "tomli-w",
@@ -41,6 +41,3 @@ Repository = "https://github.com/VitexSoftware/mcprack-sync-vibe"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["mcprack_sync_vibe*"]
-
-[tool.setuptools.package-data]
-""" = ["py.typed"]

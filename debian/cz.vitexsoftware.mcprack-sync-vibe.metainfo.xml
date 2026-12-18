@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="application">
+  <id>cz.vitexsoftware.mcprack-sync-vibe</id>
+  <name>mcprack-sync-vibe</name>
+  <summary>Synchronize Mistral Vibe MCP servers from mcprack</summary>
+  <description>
+    <p>
+      Fetches your selected MCP servers from a mcprack catalog and merges
+      them into Mistral Vibe&apos;s <code>~/.vibe/config.toml</code> so you no longer
+      have to maintain MCP server definitions by hand.
+    </p>
+    <p>
+      Contains a CLI out of the box, with an optional systemd user timer for
+      automatic updates in the background.
+    </p>
+  </description>
+  <launchable type="cli">mcprack-sync-vibe</launchable>
+  <provides>
+    <binary>mcprack-sync-vibe</binary>
+  </provides>
+  <releases>
+    <release version="1.0.0" date="2026-12-18">
+      <description>
+        <p>Initial release.</p>
+      </description>
+    </release>
+  </releases>
+  <url type="homepage">https://github.com/VitexSoftware/mcprack-sync-vibe</url>
+  <url type="bugtracker">https://github.com/VitexSoftware/mcprack-sync-vibe/issues</url>
+  <project_license>MIT</project_license>
+  <keywords>
+    <keyword>MCP</keyword>
+    <keyword>Model Context Protocol</keyword>
+    <keyword>AI</keyword>
+    <keyword>synchronization</keyword>
+    <keyword>configuration</keyword>
+    <keyword>Mistral</keyword>
+    <keyword>Vibe</keyword>
+  </keywords>
+</component>

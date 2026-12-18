@@ -1,0 +1,16 @@
+#!/usr/bin/make -f
+
+export PYBUILD_NAME=mcprack-sync-vibe
+
+%:
+	dh $@ --with python3 --buildsystem=pybuild
+
+override_dh_auto_test:
+	@echo "skipping tests at package build (covered in mcprack-client)"
+
+override_dh_install:
+	dh_install
+	install -D -m 644 systemd/mcprack-sync-vibe.service \
+		debian/mcprack-sync-vibe/usr/lib/systemd/user/mcprack-sync-vibe.service
+	install -D -m 644 systemd/mcprack-sync-vibe.timer \
+		debian/mcprack-sync-vibe/usr/lib/systemd/user/mcprack-sync-vibe.timer

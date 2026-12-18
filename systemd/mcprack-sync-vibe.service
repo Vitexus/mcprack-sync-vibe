@@ -1,0 +1,7 @@
+[Unit]
+Description=Synchronize Mistral Vibe MCP servers from mcprack
+Documentation=https://github.com/VitexSoftware/mcprack-sync-vibe
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/mcprack-sync-vibe sync --dry-run

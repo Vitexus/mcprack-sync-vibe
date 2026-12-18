@@ -1,0 +1,12 @@
+[Unit]
+Description=Periodic mcprack-sync-vibe (Mistral Vibe MCP sync)
+Documentation=https://github.com/VitexSoftware/mcprack-sync-vibe
+
+[Timer]
+OnCalendar=*-*-* *:00:00
+OnCalendar=*-*-* *:30:00
+RandomizedDelaySec=5m
+Persistent=false
+
+[Install]
+WantedBy=timers.target

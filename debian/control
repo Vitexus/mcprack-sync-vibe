@@ -1,0 +1,30 @@
+Source: mcprack-sync-vibe
+Section: utils
+Priority: optional
+Maintainer: Vítězslav Dvořák <info@vitexsoftware.cz>
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-python,
+ pybuild-plugin-pyproject,
+ python3-all,
+ python3-setuptools,
+Standards-Version: 4.7.0
+Homepage: https://github.com/VitexSoftware/mcprack-sync-vibe
+Vcs-Git: https://github.com/VitexSoftware/mcprack-sync-vibe.git
+Vcs-Browser: https://github.com/VitexSoftware/mcprack-sync-vibe
+Rules-Requires-Root: no
+
+Package: mcprack-sync-vibe
+Architecture: all
+Depends:
+ ${misc:Depends},
+ ${python3:Depends},
+ python3-mcprack-client (>= 1.2.0),
+Enhances:
+ mistral-vibe,
+Description: set up Mistral Vibe from mcprack: MCP servers
+ Fetches the user's selected MCP servers from a mcprack instance and merges
+ them into Mistral Vibe's config.toml, so mistakes with configuration are
+ kept separate fromcredential management. Server-specific settings
+ (tool-level permissions, disabled tools) are preserved.
+ Includes an optional systemd user timer.

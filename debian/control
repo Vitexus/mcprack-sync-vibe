@@ -20,6 +20,8 @@ Depends:
  ${misc:Depends},
  ${python3:Depends},
  python3-mcprack-client (>= 1.1.0),
+ python3-tomli,
+ python3-tomli-w,
 Enhances:
  mistral-vibe,
 Description: set up Mistral Vibe from mcprack: MCP servers

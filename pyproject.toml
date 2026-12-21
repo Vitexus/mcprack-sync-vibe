@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcprack-sync-vibe"
-version = "1.1.1"
+version = "1.2.0"
 description = "Keep Mistral Vibe's MCP servers in sync with mcprack (with OAuth 2.1 support)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -24,7 +24,7 @@ classifiers = [
     "Topic :: Utilities",
 ]
 dependencies = [
-    "mcprack-client >= 1.1.0",
+    "mcprack-client>=1.6.0",
     "tomli",
     "tomli-w",
 ]

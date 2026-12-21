@@ -265,6 +265,15 @@ Server-specific settings that you configured in Vibe are **preserved**:
 - `permission` - Tool permission level
 - `disabled` - Whether the server is disabled
 
+## Agent Skills
+
+`sync` also writes the skills you selected in mcprack into `$VIBE_HOME/skills` (`~/.vibe/skills`).
+A skill directory you made yourself is never overwritten or removed; only the
+skills mcprack put there are. Skip skills with `sync --no-skills`.
+
+Scripts inside skills are programs your agent may run, so they are synced only
+after `mcprack-sync-vibe configure --allow-skill-scripts` on that machine.
+
 ## Automatic Updates
 
 Enable the systemd user timer to keep your MCP servers in sync:

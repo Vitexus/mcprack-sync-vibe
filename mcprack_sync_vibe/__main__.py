@@ -7,7 +7,9 @@ to Mistral Vibe's config.toml file. Supports both API tokens and OAuth 2.1.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -18,6 +20,7 @@ import tomli
 import tomli_w
 
 from mcprack_client.api import McprackApiError, fetch_client_config
+from mcprack_client.cli import managed_skills, run_skills_sync, skills_without_servers
 from mcprack_client.config import (
     ClientSettings,
     default_user_config_path,
@@ -57,6 +60,19 @@ KEEP_LOCAL = frozenset({"disabled_tools", "permission", "disabled", "startup_tim
 def vibe_config_path() -> Path:
     """Return the canonical Mistral Vibe config path."""
     return Path.home() / ".vibe" / "config.toml"
+
+
+def vibe_skills_dir() -> Path:
+    """Vibe's user skills: $VIBE_HOME/skills, as Vibe resolves it."""
+    home = os.environ.get("VIBE_HOME", "").strip()
+    return (Path(home).expanduser() if home else Path.home() / ".vibe") / "skills"
+
+
+def _skills_settings(settings: ClientSettings, args: argparse.Namespace) -> ClientSettings:
+    """The settings for the skills: the script opt-in comes from the settings file
+    (or environment), which get_settings_with_oauth does not carry over."""
+    stored = load_settings(user_path=Path(args.config) if args.config else None)
+    return dataclasses.replace(settings, allow_skill_scripts=stored.allow_skill_scripts)
 
 
 def _server_entry(name: str, server: dict[str, Any]) -> dict[str, Any]:
@@ -281,6 +297,7 @@ def build_config_and_report(
             allow_insecure=settings.allow_insecure,
         )
     except McprackApiError as exc:
+        args.fetch_error = exc
         return {}, 2, [f"fetch failed: {exc}"]
 
     if not isinstance(raw_config.get("mcpServers"), dict):
@@ -412,8 +429,15 @@ def main(argv: list[str] | None = None) -> int:
     # Accepted after the subcommand too, as in the other sync tools.
     sync_parser.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS)
     sync_parser.add_argument("--remove-missing", action="store_true", default=argparse.SUPPRESS)
+    sync_parser.add_argument("--no-skills", action="store_true", help="Do not sync Agent Skills")
+    sync_parser.add_argument("--skills-dir", type=Path, default=None, help="Override Vibe's skills directory")
     subparsers.add_parser("status", help="Show current status")
-    subparsers.add_parser("configure", help="Create configuration file")
+    configure_parser = subparsers.add_parser("configure", help="Create configuration file")
+    configure_parser.add_argument(
+        "--allow-skill-scripts",
+        action="store_true",
+        help="Also sync the scripts of Agent Skills: programs from mcprack your agent may run on this machine",
+    )
     subparsers.add_parser("oauth-login", help="Authenticate using OAuth 2.1")
 
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])
@@ -465,7 +489,12 @@ def main(argv: list[str] | None = None) -> int:
             token = args.mcprack_token
         
         from mcprack_client.config import save_settings
-        path = save_settings(base_url, token, allow_insecure=args.allow_insecure)
+        path = save_settings(
+            base_url,
+            token,
+            allow_insecure=args.allow_insecure,
+            allow_skill_scripts=args.allow_skill_scripts,
+        )
         print(f"Configuration saved to {path}")
         return 0
 
@@ -551,10 +580,23 @@ def main(argv: list[str] | None = None) -> int:
             print(f"only in vibe:  {', '.join(sorted(only_vibe))}")
         if in_both:
             print(f"in both:       {', '.join(sorted(in_both))}")
+        allowed = _skills_settings(settings, args).allow_skill_scripts
+        names = managed_skills(VIBE_CLIENT, vibe_skills_dir())
+        print(f"skills dir: {vibe_skills_dir()}")
+        print(f"skill scripts: {'allowed' if allowed else 'not synced'}")
+        print(f"skills:     {', '.join(names) if names else '(none yet)'}")
         return 0
 
     elif args.command == "sync":
+        args.fetch_error = None
         config, exit_code, changes = build_config_and_report(settings, args)
+        target = (args.skills_dir or vibe_skills_dir()).expanduser()
+        if args.fetch_error is not None and not args.no_skills:
+            status = skills_without_servers(
+                args.fetch_error, VIBE_CLIENT, target, _skills_settings(settings, args), dry_run=args.dry_run
+            )
+            if status is not None:
+                return status
         for change in changes:
             print(change)
         if exit_code == 0:
@@ -567,6 +609,8 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             if written == 0 and not args.dry_run:
                 print("unchanged:  config.toml unchanged")
+            if not args.no_skills:
+                return run_skills_sync(VIBE_CLIENT, target, _skills_settings(settings, args), dry_run=args.dry_run)
         return exit_code
     else:
         parser.print_help()

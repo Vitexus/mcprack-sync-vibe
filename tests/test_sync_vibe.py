@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 
 import pytest
 import tomli
@@ -78,3 +79,39 @@ auth = {{ type = "oauth" }}
 def test_unsafe_answer_writes_nothing(run, bad):
     assert run({"a": bad}) == 3
     assert not vibe.vibe_config_path().exists()
+
+
+def test_sync_writes_the_selected_skills_into_vibe_home(tmp_path, monkeypatch):
+    content = "---\nname: demo\ndescription: A demo skill.\n---\nBody.\n"
+    sha = hashlib.sha256(content.encode()).hexdigest()
+    bundle = {
+        "id": "demo",
+        "digest": hashlib.sha256(f"SKILL.md\0{sha}\0text\n".encode()).hexdigest(),
+        "files": [{"path": "SKILL.md", "content": content, "sha256": sha, "kind": "text", "executable": False}],
+    }
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("VIBE_HOME", str(tmp_path / "vibe-home"))
+    monkeypatch.setenv("MCPRACK_URL", "https://m.example")
+    monkeypatch.setenv("MCPRACK_TOKEN", "tok")
+    monkeypatch.setattr(vibe, "fetch_client_config", lambda *a, **k: {"mcpServers": {}})
+    monkeypatch.setattr("mcprack_client.cli.fetch_skills", lambda *a, **k: [{"id": "demo", "has_scripts": False}])
+    monkeypatch.setattr("mcprack_client.cli.fetch_skill_bundle", lambda *a, **k: bundle)
+    argv = ["--config", str(tmp_path / "client.env"), "sync"]
+    target = tmp_path / "vibe-home" / "skills" / "demo" / "SKILL.md"
+
+    assert vibe.main([*argv, "--no-skills"]) == 0
+    assert not target.exists()
+    assert vibe.main(argv) == 0
+    assert target.read_text() == content
+
+    def no_config(*args, **kwargs):
+        raise vibe.McprackApiError('HTTP 404: {"error":{"code":"no_config"}}', status=404)
+
+    monkeypatch.setattr(vibe, "fetch_client_config", no_config)
+    target.unlink()
+    target.parent.joinpath(".mcprack-managed").unlink()
+    target.parent.rmdir()
+    assert vibe.main(argv) == 0
+    assert target.read_text() == content

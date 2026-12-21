@@ -7,10 +7,12 @@ to Mistral Vibe's config.toml file. Supports both API tokens and OAuth 2.1.
 from __future__ import annotations
 
 import argparse
-import os
+import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import tomli
 import tomli_w
@@ -20,6 +22,14 @@ from mcprack_client.config import (
     ClientSettings,
     default_user_config_path,
     load_settings,
+)
+from mcprack_client.paths import managed_state_path
+from mcprack_client.validate import UnsafeConfigError, validate_remote_config
+from mcprack_client.write import (
+    ConcurrentModification,
+    atomic_write_json,
+    atomic_write_text,
+    file_signature,
 )
 
 from .oauth_utils import (
@@ -34,13 +44,14 @@ from .oauth_utils import (
 
 # Client type for Vibe
 VIBE_CLIENT = "vibe"
+# Relay routes that carry no credential of their own (OAuth / Bearer mode).
+_TOKENLESS = re.compile(r"/proxy/mcp/(aggregate(/p/\d+)?|\d+)/?$")
 
 # Key names that the user configured in Vibe itself
 # (tool permissions, disabled tools) - never overridden by a sync.
-KEEP_LOCAL = frozenset({"disabled_tools", "permission", "disabled"})
+KEEP_LOCAL = frozenset({"disabled_tools", "permission", "disabled", "startup_timeout_sec", "tool_timeout_sec"})
 
 # Allowed transport types
-TRANSPORTS = frozenset({"stdio", "http", "streamable-http", "sse"})
 
 
 def vibe_config_path() -> Path:
@@ -48,39 +59,21 @@ def vibe_config_path() -> Path:
     return Path.home() / ".vibe" / "config.toml"
 
 
-def _shareable_transport(transport: str) -> str:
-    """Map a mcprack transport string to one Vibe understands."""
-    return {
-        "stdio": "stdio",
-        "http": "http",
-        "streamable-http": "streamable-http",
-        "sse": "sse",
-    }.get(transport, transport)
-
-
 def _server_entry(name: str, server: dict[str, Any]) -> dict[str, Any]:
-    """Turn one server from a rendered config into a Vibe MCP server dict."""
+    """Turn one (already validated) server of the answer into a Vibe entry."""
     entry: dict[str, Any] = {"name": name}
-    transport = server.get("transport", "http")
-    entry["transport"] = _shareable_transport(transport)
-
-    if transport == "stdio":
-        entry["command"] = server.get("command")
-        entry["args"] = server.get("args", [])
-    url = server.get("url")
-    if url:
-        entry["url"] = url
-
-    # auth block (headers) and env block
-    headers = server.get("headers")
-    env = server.get("env")
-
-    if headers:
-        entry["auth"] = {"type": "static", "headers": headers}
-    if env:
-        entry["env"] = env
-
+    # Vibe knows no "sse" and would refuse the whole config over it.
+    entry["transport"] = "streamable-http" if server.get("type") == "streamable-http" else "http"
+    entry["url"] = server["url"]
+    if server.get("headers"):
+        entry["auth"] = {"type": "static", "headers": server["headers"]}
     return entry
+
+
+def _convert_to_vibe_servers(raw_config: dict[str, Any]) -> list[dict[str, Any]]:
+    """Convert mcprack config to Vibe server entries."""
+    servers = raw_config.get("mcpServers", {})
+    return [_server_entry(name, servers[name]) for name in sorted(servers.keys())]
 
 
 def _load_vibe_config() -> dict[str, Any]:
@@ -105,111 +98,53 @@ def _existing_server_map(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return result
 
 
-def _merge_or_append(
-    existing: list[dict[str, Any]], new_servers: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """Merge existing and new servers, preserving local overrides."""
-    existing_by_name = {s.get("name"): s for s in existing if isinstance(s, dict) and isinstance(s.get("name"), str)}
-    new_by_name = {s.get("name"): s for s in new_servers if isinstance(s, dict) and isinstance(s.get("name"), str)}
-
-    merged = []
-    seen = set()
-    for server in existing:
-        name = server.get("name")
-        if not isinstance(name, str):
-            merged.append(server)
+def _merge(
+    existing: list[Any], new_servers: list[dict[str, Any]], managed: set[str], remove_missing: bool
+) -> list[Any]:
+    """Upsert mcprack's servers. The user's own servers stay; of an entry that
+    mcprack managed (or that has the same address) the local settings stay."""
+    new_by_name = {s["name"]: s for s in new_servers}
+    merged: list[Any] = []
+    for old in existing:
+        name = old.get("name") if isinstance(old, dict) else None
+        if name not in new_by_name:
+            if not (remove_missing and name in managed):
+                merged.append(old)
             continue
-        if name in new_by_name:
-            # Merge new config with local overrides
-            merged_server = {}
-            merged_server.update(new_by_name[name])
-            # Preserve local keys
-            for key in KEEP_LOCAL:
-                if key in server:
-                    merged_server[key] = server[key]
-            merged.append(merged_server)
-            seen.add(name)
-        else:
-            merged.append(server)
-            seen.add(name)
-
-    # Append servers not already present
-    for server in new_servers:
-        name = server.get("name")
-        if isinstance(name, str) and name not in seen:
-            merged.append(server)
-            seen.add(name)
-
-    return merged
+        new = dict(new_by_name.pop(name))
+        same_address = old.get("url") == new["url"]
+        if name in managed or same_address:
+            new.update({key: old[key] for key in KEEP_LOCAL if key in old})
+        # A login set up by hand, when the server sends no credentials (OAuth).
+        if same_address and "auth" in old and "auth" not in new:
+            new["auth"] = old["auth"]
+        merged.append(new)
+    return merged + list(new_by_name.values())
 
 
-def _remove_missing_servers(
-    existing: list[dict[str, Any]], new_servers: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """Remove servers from existing list that are not in new_servers."""
-    new_names = {s.get("name") for s in new_servers if isinstance(s, dict) and isinstance(s.get("name"), str)}
-    return [
-        s for s in existing
-        if s.get("name") in new_names or not isinstance(s.get("name"), str)
-    ]
+def _add_token(servers: list[dict[str, Any]], settings: ClientSettings) -> None:
+    """A relay URL without a credential of its own (OAuth instance) gets the
+    API token. The URL has been validated to be mcprack's own."""
+    for server in servers:
+        if "auth" not in server and _TOKENLESS.search(urlsplit(server["url"]).path):
+            server["auth"] = {"type": "static", "headers": {"Authorization": f"Bearer {settings.token}"}}
 
 
 def _write_vibe_config(config: dict[str, Any], dry_run: bool = False) -> int:
-    """Write the merged config back to ~/.vibe/config.toml."""
+    """Write ~/.vibe/config.toml atomically, keeping a .bak. 1 when written."""
     path = vibe_config_path()
+    signature = file_signature(path)
+    text = tomli_w.dumps(config)
+    if path.is_file() and tomli.loads(path.read_text(encoding="utf-8")) == config:
+        return 0
     if dry_run:
         print(f"dry-run:   would write {path}")
         return 0
-
-    # Ensure parent directory exists
     path.parent.mkdir(parents=True, exist_ok=True)
-
-    # Write with restrictive permissions (0600)
-    old_umask = os.umask(0o077)
-    try:
-        with path.open("wb") as fp:
-            tomli_w.dump(config, fp)
-    finally:
-        os.umask(old_umask)
-
+    atomic_write_text(path, text, backup=True, expect_signature=signature)
+    path.chmod(0o600)  # may hold the API token
     print(f"wrote:     {path}")
     return 1
-
-
-def _validate_server(entry: dict[str, Any], index: int) -> list[str]:
-    """Return non-empty list of issues with one server entry."""
-    errors = []
-    name = entry.get("name")
-    if not isinstance(name, str) or not name.strip():
-        errors.append(f"server[{index}]: missing or empty name")
-    transport = entry.get("transport")
-    if transport not in TRANSPORTS:
-        errors.append(f"server[{index}]: unknown transport '{transport}'")
-    if transport == "stdio":
-        command = entry.get("command")
-        if not isinstance(command, str) or not command.strip():
-            errors.append(f"server[{index}]: stdio server without command")
-    url = entry.get("url")
-    if url:
-        if not isinstance(url, str):
-            errors.append(f"server[{index}]: url is not a string")
-    auth = entry.get("auth")
-    if auth:
-        if not isinstance(auth, dict):
-            errors.append(f"server[{index}]: auth is not a mapping")
-        headers = (auth or {}).get("headers")
-        if headers and not isinstance(headers, dict):
-            errors.append(f"server[{index}]: auth.headers is not a mapping")
-    env = entry.get("env")
-    if env and not isinstance(env, dict):
-        errors.append(f"server[{index}]: env is not a mapping")
-    return errors
-
-
-def _convert_to_vibe_servers(raw_config: dict[str, Any]) -> list[dict[str, Any]]:
-    """Convert mcprack config to Vibe server entries."""
-    servers = raw_config.get("mcpServers", {})
-    return [_server_entry(name, servers[name]) for name in sorted(servers.keys())]
 
 
 def get_token_interactive(base_url: str, scopes: str = "config:read proxy:access") -> str:
@@ -348,59 +283,58 @@ def build_config_and_report(
     except McprackApiError as exc:
         return {}, 2, [f"fetch failed: {exc}"]
 
-    # Convert to Vibe format
+    if not isinstance(raw_config.get("mcpServers"), dict):
+        return {}, 2, ["the answer has no mcpServers - nothing was written"]
+    try:
+        validate_remote_config(
+            raw_config,
+            servers_key="mcpServers",
+            base_url=settings.url,
+            trusted_origins=settings.trusted_origins,
+            allow_insecure=settings.allow_insecure,
+        )
+    except UnsafeConfigError as exc:
+        return {}, 3, ["refusing the answer - nothing was written:", *(f"  - {p}" for p in exc.problems)]
+
     vibe_servers = _convert_to_vibe_servers(raw_config)
 
-    # Load current config
-    current = _load_vibe_config()
-
-    # Apply merge/remove policy
+    try:
+        current = _load_vibe_config()
+    except (OSError, ValueError) as exc:
+        return {}, 1, [f"cannot read {vibe_config_path()}: {exc}"]
     current_servers = current.get("mcp_servers", [])
-    if getattr(args, "remove_missing", False):
-        vibe_servers = _remove_missing_servers(current_servers, vibe_servers)
+    managed = set(_load_managed())
+    merged = _merge(current_servers, vibe_servers, managed, getattr(args, "remove_missing", False))
+    # After the merge: a login the user set up wins over the token.
+    if not getattr(args, "oauth", False):
+        _add_token(
+            [s for s in merged if isinstance(s, dict) and s.get("name") in {v["name"] for v in vibe_servers}], settings
+        )
+    new_config = {**current, "mcp_servers": merged}
 
-    # Merge with existing config
-    new_servers = _merge_or_append(current_servers, vibe_servers)
-    new_config = {
-        **current,
-        "mcp_servers": new_servers,
-    }
+    before = {s.get("name"): s for s in current_servers if isinstance(s, dict)}
+    after = {s.get("name"): s for s in merged if isinstance(s, dict)}
+    changes = [f"mcp:       added server '{n}'" for n in sorted(set(after) - set(before))]
+    changes += [f"mcp:       removed server '{n}'" for n in sorted(set(before) - set(after))]
+    changes += [f"mcp:       updated server '{n}'" for n in sorted(set(before) & set(after)) if before[n] != after[n]]
 
-    # Validate
-    errors = []
-    for idx, server in enumerate(new_servers):
-        errors.extend(_validate_server(server, idx))
+    # Remembered for --remove-missing: what mcprack sends, plus what it sent
+    # before and is still in the file.
+    names = {v["name"] for v in vibe_servers}
+    args.managed_names = sorted(names | (managed & set(after)))
+    return new_config, 0, changes or ["mcp:       configuration already up to date"]
 
-    # Build change report
-    changes = []
-    existing_names = {s.get("name") for s in current_servers if isinstance(s, dict)}
-    new_names = {s.get("name") for s in new_servers if isinstance(s, dict)}
 
-    added = new_names - existing_names
-    removed = existing_names - new_names if getattr(args, "remove_missing", False) else set()
-    both = existing_names & new_names
+def _load_managed() -> list[str]:
+    try:
+        data = json.loads(managed_state_path(VIBE_CLIENT).read_text(encoding="utf-8"))
+        return [str(n) for n in data["managed"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
 
-    for name in sorted(added):
-        changes.append(f"mcp:       added server '{name}'")
 
-    for name in sorted(removed):
-        changes.append(f"mcp:       removed server '{name}'")
-
-    for name in sorted(both):
-        existing_server = next((s for s in current_servers if s.get("name") == name), None)
-        new_server = next((s for s in new_servers if s.get("name") == name), None)
-        if existing_server and new_server:
-            existing_cfg = {k: v for k, v in existing_server.items() if k not in KEEP_LOCAL}
-            new_cfg = {k: v for k, v in new_server.items() if k not in KEEP_LOCAL}
-            if existing_cfg != new_cfg:
-                changes.append(f"mcp:       updated server '{name}'")
-
-    if not changes:
-        changes.append("mcp:       configuration already up to date")
-
-    if not errors:
-        return new_config, 0, changes
-    return new_config, 1, changes + errors
+def _save_managed(names: list[str]) -> None:
+    atomic_write_json(managed_state_path(VIBE_CLIENT), {"managed": names}, backup=False)
 
 
 def check_oauth_available(base_url: str) -> bool:
@@ -474,7 +408,10 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     subparsers = parser.add_subparsers(dest="command", required=False)
-    subparsers.add_parser("sync", help="Sync MCP servers with mcprack")
+    sync_parser = subparsers.add_parser("sync", help="Sync MCP servers with mcprack")
+    # Accepted after the subcommand too, as in the other sync tools.
+    sync_parser.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS)
+    sync_parser.add_argument("--remove-missing", action="store_true", default=argparse.SUPPRESS)
     subparsers.add_parser("status", help="Show current status")
     subparsers.add_parser("configure", help="Create configuration file")
     subparsers.add_parser("oauth-login", help="Authenticate using OAuth 2.1")
@@ -621,7 +558,13 @@ def main(argv: list[str] | None = None) -> int:
         for change in changes:
             print(change)
         if exit_code == 0:
-            written = _write_vibe_config(config, dry_run=args.dry_run)
+            try:
+                written = _write_vibe_config(config, dry_run=args.dry_run)
+                if not args.dry_run:
+                    _save_managed(args.managed_names)
+            except (OSError, ValueError, ConcurrentModification) as exc:
+                print(f"cannot write {vibe_config_path()}: {exc}", file=sys.stderr)
+                return 1
             if written == 0 and not args.dry_run:
                 print("unchanged:  config.toml unchanged")
         return exit_code

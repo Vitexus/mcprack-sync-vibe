@@ -20,7 +20,7 @@ Architecture: all
 Depends:
  ${misc:Depends},
  ${python3:Depends},
- python3-mcprack-client (>= 1.1.0),
+ python3-mcprack-client (>= 1.5.0),
  python3-tomli,
  python3-tomli-w,
 Enhances:

@@ -1,3 +1,12 @@
+mcprack-sync-vibe (1.1.1-1) unstable; urgency=medium
+
+  * Refuse unsafe server answers; write config.toml atomically with a backup.
+  * --remove-missing no longer drops every new and updated server.
+  * OAuth instances: send the API token, keep a login set up by hand.
+  * The systemd service syncs instead of failing on "sync --dry-run".
+
+ -- Vítězslav Dvořák <info@vitexsoftware.cz>  Mon, 21 Dec 2026 14:00:00 +0100
+
 mcprack-sync-vibe (1.1.0) unstable; urgency=low
 
   * Initial release.

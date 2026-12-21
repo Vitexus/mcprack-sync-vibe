@@ -45,6 +45,12 @@ mcprack-sync-vibe sync --dry-run
 mcprack-sync-vibe sync --remove-missing
 ```
 
+A sync keeps your own servers and settings (`disabled`, `disabled_tools`,
+`permission`, timeouts, and a hand-made `auth` block when mcprack sends none),
+writes `config.toml` atomically with a `.bak`, and on an OAuth-enabled instance
+adds your API token to the proxy entries (not with `--oauth`). An answer with a
+local command or a foreign URL is refused and nothing is written.
+
 ## Authentication Methods
 
 mcprack-sync-vibe supports **two authentication methods**.

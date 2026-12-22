@@ -320,7 +320,7 @@ distributions.each { distro ->
                                     mkdir -p "$DH_INTERNAL_BUILDDIR" "$TMPDIR"
                                 '''
                                 withEnv(["BUILDVER=${buildVer}", "DEBEMAIL=info@vitexsoftware.cz", "DEBFULLNAME=Vítězslav Dvořák"]) {
-                                    sh 'export EDITOR=true && dch -b -v "$BUILDVER"'
+                                    sh 'dch -b -v "$BUILDVER" "$BUILD_TAG"'
                                 }
                                 sh 'sudo apt-get update --allow-releaseinfo-change'
                                 sh 'sudo rm -rf debian/$(dpkg-parsechangelog --show-field Source)/ debian/.debhelper/ debian/tmp/'

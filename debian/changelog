@@ -1,9 +1,9 @@
-mcprack-sync-vibe (1.2.0-1) UNRELEASED; urgency=medium
+mcprack-sync-vibe (1.2.0-1) unstable; urgency=medium
 
   * Sync the Agent Skills selected in mcprack into ~/.vibe/skills;
     scripts only after "configure --allow-skill-scripts" (vitex#348).
 
- -- Vítězslav Dvořák <info@vitexsoftware.cz>  Mon, 21 Dec 2026 15:00:00 +0100
+ -- Vítězslav Dvořák <info@vitexsoftware.cz>  Tue, 22 Dec 2026 14:57:17 +0100
 
 mcprack-sync-vibe (1.1.1-1) unstable; urgency=medium
 

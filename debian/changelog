@@ -1,3 +1,10 @@
+mcprack-sync-vibe (1.2.1-1) unstable; urgency=medium
+
+  * Jenkins: put the distribution suffix into the package version.
+  * Build for Debian forky again.
+
+ -- Vítězslav Dvořák <info@vitexsoftware.cz>  Tue, 22 Dec 2026 16:05:40 +0100
+
 mcprack-sync-vibe (1.2.0-1) unstable; urgency=medium
 
   * Sync the Agent Skills selected in mcprack into ~/.vibe/skills;

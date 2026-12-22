@@ -12,7 +12,7 @@
 String[] distributions = [
 			'debian:bookworm',
 			'debian:trixie',
-			// 'debian:forky', // Disabled: python3-mcprack-client not yet available for forky
+			'debian:forky',
 			'ubuntu:jammy',
 			'ubuntu:noble',
 			'ubuntu:resolute',

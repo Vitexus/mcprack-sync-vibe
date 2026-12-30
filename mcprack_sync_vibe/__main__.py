@@ -19,14 +19,16 @@ from urllib.parse import urlsplit
 import tomli
 import tomli_w
 
-from mcprack_client.api import McprackApiError, fetch_client_config
-from mcprack_client.cli import managed_skills, run_skills_sync, skills_without_servers
+from mcprack_client.api import McprackApiError, fetch_groups
+from mcprack_client.cli import fetch_group_entries, managed_skills, run_skills_sync, skills_without_servers
 from mcprack_client.config import (
     ClientSettings,
     default_user_config_path,
     load_settings,
 )
+from mcprack_client.groups import NoSelection, choose_groups, interactive, load_selection, save_selection
 from mcprack_client.paths import managed_state_path
+from mcprack_client.timer import offer_timer
 from mcprack_client.validate import UnsafeConfigError, validate_remote_config
 from mcprack_client.write import (
     ConcurrentModification,
@@ -290,12 +292,12 @@ def build_config_and_report(
 ) -> tuple[dict[str, Any], int, list[str]]:
     """Return the full Vibe config, exit code, and change reports."""
     try:
-        raw_config = fetch_client_config(
-            settings.url,
-            settings.token,
-            VIBE_CLIENT,
-            allow_insecure=settings.allow_insecure,
-        )
+        available = fetch_groups(settings.url, settings.token, allow_insecure=settings.allow_insecure)
+        chosen = choose_groups(available, tool=VIBE_CLIENT, url=settings.url, requested=getattr(args, "group", None))
+        raw_config = fetch_group_entries(settings, VIBE_CLIENT, "mcpServers", chosen)
+        args.group_ids = [group["id"] for group in chosen]
+    except NoSelection as exc:
+        return {}, 2, [str(exc)]
     except McprackApiError as exc:
         args.fetch_error = exc
         return {}, 2, [f"fetch failed: {exc}"]
@@ -321,7 +323,8 @@ def build_config_and_report(
         return {}, 1, [f"cannot read {vibe_config_path()}: {exc}"]
     current_servers = current.get("mcp_servers", [])
     managed = set(_load_managed())
-    merged = _merge(current_servers, vibe_servers, managed, getattr(args, "remove_missing", False))
+    # Only the confirmed groups stay: what earlier syncs added otherwise goes.
+    merged = _merge(current_servers, vibe_servers, managed, True)
     # After the merge: a login the user set up wins over the token.
     if not getattr(args, "oauth", False):
         _add_token(
@@ -407,11 +410,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Allow plain http:// to mcprack (overrides MCPRACK_ALLOW_INSECURE)",
     )
-    parser.add_argument(
-        "--remove-missing",
-        action="store_true",
-        help="Remove MCP servers from ~/.vibe/config.toml that are no longer in mcprack",
-    )
+    parser.add_argument("--remove-missing", action="store_true", help=argparse.SUPPRESS)  # always on
     parser.add_argument(
         "--oauth",
         action="store_true",
@@ -427,6 +426,12 @@ def main(argv: list[str] | None = None) -> int:
     subparsers = parser.add_subparsers(dest="command", required=False)
     sync_parser = subparsers.add_parser("sync", help="Sync MCP servers with mcprack")
     # Accepted after the subcommand too, as in the other sync tools.
+    sync_parser.add_argument(
+        "--group",
+        action="append",
+        default=None,
+        help="mcprack server group (id or name) to register, repeatable; without it you are asked",
+    )
     sync_parser.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS)
     sync_parser.add_argument("--remove-missing", action="store_true", default=argparse.SUPPRESS)
     sync_parser.add_argument("--no-skills", action="store_true", help="Do not sync Agent Skills")
@@ -548,38 +553,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "status":
         try:
-            raw_config = fetch_client_config(
-                settings.url,
-                settings.token,
-                VIBE_CLIENT,
-                allow_insecure=settings.allow_insecure,
-            )
+            available = fetch_groups(settings.url, settings.token, allow_insecure=settings.allow_insecure)
         except McprackApiError as exc:
             print(f"error:      {exc}", file=sys.stderr)
             return 1 if exc.status == 404 else 2
 
-        vibe_servers = _convert_to_vibe_servers(raw_config)
+        confirmed = load_selection(VIBE_CLIENT, settings.url) or []
+        names = [group["name"] for group in available if group["id"] in confirmed]
         print(f"mcprack:    {settings.url} (client={VIBE_CLIENT})")
-        print(f"selected:   {len(vibe_servers)} servers from mcprack")
-
-        current = _load_vibe_config()
-        current_servers = current.get("mcp_servers", [])
-        print(f"vibe:       {len(current_servers)} servers in {vibe_config_path()}")
-
-        # Show names
-        mcprack_names = {s.get("name") for s in vibe_servers if isinstance(s, dict) and isinstance(s.get("name"), str)}
-        vibe_names = {s.get("name") for s in current_servers if isinstance(s, dict) and isinstance(s.get("name"), str)}
-
-        in_both = mcprack_names & vibe_names
-        only_mcprack = mcprack_names - vibe_names
-        only_vibe = vibe_names - mcprack_names
-
-        if only_mcprack:
-            print(f"only in mcprack: {', '.join(sorted(only_mcprack))}")
-        if only_vibe:
-            print(f"only in vibe:  {', '.join(sorted(only_vibe))}")
-        if in_both:
-            print(f"in both:       {', '.join(sorted(in_both))}")
+        print(f"groups:     {', '.join(names) if names else '(none confirmed)'}")
+        print(f"config:     {vibe_config_path()}")
+        print(f"managed:    {', '.join(_load_managed()) or '(none yet)'}")
         allowed = _skills_settings(settings, args).allow_skill_scripts
         names = managed_skills(VIBE_CLIENT, vibe_skills_dir())
         print(f"skills dir: {vibe_skills_dir()}")
@@ -604,13 +588,18 @@ def main(argv: list[str] | None = None) -> int:
                 written = _write_vibe_config(config, dry_run=args.dry_run)
                 if not args.dry_run:
                     _save_managed(args.managed_names)
+                    save_selection(VIBE_CLIENT, settings.url, args.group_ids)
             except (OSError, ValueError, ConcurrentModification) as exc:
                 print(f"cannot write {vibe_config_path()}: {exc}", file=sys.stderr)
                 return 1
             if written == 0 and not args.dry_run:
                 print("unchanged:  config.toml unchanged")
+            status = 0
             if not args.no_skills:
-                return run_skills_sync(VIBE_CLIENT, target, _skills_settings(settings, args), dry_run=args.dry_run)
+                status = run_skills_sync(VIBE_CLIENT, target, _skills_settings(settings, args), dry_run=args.dry_run)
+            if not args.dry_run and interactive():
+                offer_timer("mcprack-sync-vibe")
+            return status
         return exit_code
     else:
         parser.print_help()

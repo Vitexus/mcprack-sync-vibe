@@ -274,6 +274,20 @@ skills mcprack put there are. Skip skills with `sync --no-skills`.
 Scripts inside skills are programs your agent may run, so they are synced only
 after `mcprack-sync-vibe configure --allow-skill-scripts` on that machine.
 
+## Server groups
+
+Only the mcprack server groups you choose are registered, one entry
+`mcprack-<group>` per group (create groups at `<mcprack>/groups`).
+
+```bash
+mcprack-sync-vibe sync                 # asks which groups, then for confirmation
+mcprack-sync-vibe sync --group NAME    # no questions; repeatable
+```
+
+The choice is remembered. Unattended runs use it and never add a group by
+themselves; without a confirmed choice they change nothing. After a sync in a
+terminal you are offered the hourly systemd user timer.
+
 ## Automatic Updates
 
 Enable the systemd user timer to keep your MCP servers in sync:

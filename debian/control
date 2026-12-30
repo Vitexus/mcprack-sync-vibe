@@ -20,13 +20,13 @@ Architecture: all
 Depends:
  ${misc:Depends},
  ${python3:Depends},
- python3-mcprack-client (>= 1.6.0),
+ python3-mcprack-client (>= 1.8.0),
  python3-tomli,
  python3-tomli-w,
 Enhances:
  mistral-vibe,
 Description: set up Mistral Vibe from mcprack: MCP servers
- Fetches the user's selected MCP servers from a mcprack instance and merges
+ Fetches the server groups the user chose from a mcprack instance and merges
  them into Mistral Vibe's config.toml, so mistakes with configuration are
  kept separate fromcredential management. Server-specific settings
  (tool-level permissions, disabled tools) are preserved.

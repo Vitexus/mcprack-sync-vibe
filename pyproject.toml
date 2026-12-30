@@ -24,7 +24,7 @@ classifiers = [
     "Topic :: Utilities",
 ]
 dependencies = [
-    "mcprack-client>=1.6.0",
+    "mcprack-client>=1.8.0",
     "tomli",
     "tomli-w",
 ]

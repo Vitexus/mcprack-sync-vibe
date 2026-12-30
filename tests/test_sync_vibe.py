@@ -15,7 +15,7 @@ def run(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     remote = {}
-    monkeypatch.setattr(vibe, "fetch_client_config", lambda *a, **k: {"mcpServers": dict(remote)})
+    monkeypatch.setattr("mcprack_client.cli.fetch_client_config", lambda *a, **k: {"mcpServers": dict(remote)})
 
     def _run(servers, remove_missing=False):
         remote.clear()
@@ -95,7 +95,7 @@ def test_sync_writes_the_selected_skills_into_vibe_home(tmp_path, monkeypatch):
     monkeypatch.setenv("VIBE_HOME", str(tmp_path / "vibe-home"))
     monkeypatch.setenv("MCPRACK_URL", "https://m.example")
     monkeypatch.setenv("MCPRACK_TOKEN", "tok")
-    monkeypatch.setattr(vibe, "fetch_client_config", lambda *a, **k: {"mcpServers": {}})
+    monkeypatch.setattr("mcprack_client.cli.fetch_client_config", lambda *a, **k: {"mcpServers": {}})
     monkeypatch.setattr("mcprack_client.cli.fetch_skills", lambda *a, **k: [{"id": "demo", "has_scripts": False}])
     monkeypatch.setattr("mcprack_client.cli.fetch_skill_bundle", lambda *a, **k: bundle)
     argv = ["--config", str(tmp_path / "client.env"), "sync"]
@@ -109,7 +109,7 @@ def test_sync_writes_the_selected_skills_into_vibe_home(tmp_path, monkeypatch):
     def no_config(*args, **kwargs):
         raise vibe.McprackApiError('HTTP 404: {"error":{"code":"no_config"}}', status=404)
 
-    monkeypatch.setattr(vibe, "fetch_client_config", no_config)
+    monkeypatch.setattr("mcprack_client.cli.fetch_client_config", no_config)
     target.unlink()
     target.parent.joinpath(".mcprack-managed").unlink()
     target.parent.rmdir()

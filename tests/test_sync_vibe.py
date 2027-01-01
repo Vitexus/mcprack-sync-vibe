@@ -14,6 +14,7 @@ URL = "https://m.example/proxy/mcp/"
 @pytest.fixture
 def run(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     remote = {}
     monkeypatch.setattr("mcprack_client.cli.fetch_client_config", lambda *a, **k: {"mcpServers": dict(remote)})
@@ -91,6 +92,7 @@ def test_sync_writes_the_selected_skills_into_vibe_home(tmp_path, monkeypatch):
         "files": [{"path": "SKILL.md", "content": content, "sha256": sha, "kind": "text", "executable": False}],
     }
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("VIBE_HOME", str(tmp_path / "vibe-home"))

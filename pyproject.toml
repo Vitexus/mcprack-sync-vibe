@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcprack-sync-vibe"
-version = "1.2.1"
+version = "1.3.0"
 description = "Keep Mistral Vibe's MCP servers in sync with mcprack (with OAuth 2.1 support)"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [
     { name = "VitexSoftware", email = "vitex@vitexsoftware.com" },
@@ -17,14 +17,13 @@ classifiers = [
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Topic :: Utilities",
 ]
 dependencies = [
-    "mcprack-client>=1.8.0",
+    "mcprack-client>=1.9.0",
     "tomli",
     "tomli-w",
 ]
@@ -33,10 +32,10 @@ dependencies = [
 mcprack-sync-vibe = "mcprack_sync_vibe.__main__:main"
 
 [project.urls]
-Homepage = "https://github.com/VitexSoftware/mcprack-sync-vibe"
-Documentation = "https://github.com/VitexSoftware/mcprack-sync-vibe#readme"
-Repository = "https://github.com/VitexSoftware/mcprack-sync-vibe"
- Issues = "https://github.com/VitexSoftware/mcprack-sync-vibe/issues"
+Homepage = "https://github.com/Vitexus/mcprack-sync-vibe"
+Documentation = "https://github.com/Vitexus/mcprack-sync-vibe#readme"
+Repository = "https://github.com/Vitexus/mcprack-sync-vibe"
+Issues = "https://github.com/Vitexus/mcprack-sync-vibe/issues"
 
 [tool.setuptools.packages.find]
 where = ["."]

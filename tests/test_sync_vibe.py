@@ -1,3 +1,4 @@
+import os
 import argparse
 import hashlib
 
@@ -50,7 +51,7 @@ def test_remove_missing_adds_updates_and_removes_only_managed(run):
 def test_oauth_entry_gets_the_token(run):
     run({"a": entry(1)})
     assert servers()["a"]["auth"]["headers"] == {"Authorization": "Bearer tok"}
-    assert vibe.vibe_config_path().stat().st_mode & 0o777 == 0o600
+    assert os.name == "nt" or vibe.vibe_config_path().stat().st_mode & 0o777 == 0o600
 
 
 def test_sse_is_written_as_http(run):

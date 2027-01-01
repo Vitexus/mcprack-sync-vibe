@@ -22,7 +22,7 @@ sudo apt install mcprack-sync-vibe
 
 ```bash
 # Option A: Interactive setup (recommended)
-mcprack-sync-vibe configure --url https://mcprack.example.com
+mcprack-sync-vibe --url https://mcprack.example.com configure
 
 This will guide you through authentication options:
 - API token (classic)
@@ -69,7 +69,7 @@ mcprack-sync-vibe supports **two authentication methods**.
 
    ```bash
    # Option A: In configuration file
-   mcprack-sync-vibe configure --url https://mcprack.example.com
+   mcprack-sync-vibe --url https://mcprack.example.com configure
    # (pastes token when prompted)
    
    # Option B: Export environment variables
@@ -342,6 +342,35 @@ This means your account doesn't have any MCP servers selected in mcprack. Go to 
 - API tokens and OAuth tokens are never logged or displayed
 - plain http:// is **not allowed** by default for security reasons
 - For trusted private networks, use `--allow-insecure` or `MCPRACK_ALLOW_INSECURE=true`
+
+## Windows
+
+In PowerShell:
+
+```powershell
+winget install --id astral-sh.uv -e
+```
+
+Then in a new PowerShell window, where `uv` is on `PATH`:
+
+```powershell
+uv tool install mcprack-sync-vibe
+uvx mcprack-sync-vibe --url https://mcprack.example.com configure
+uvx mcprack-sync-vibe sync
+```
+
+`configure` asks for your personal API token; do not put it on the command line.
+A `sync` in a terminal offers an hourly scheduled task. To remove it:
+
+```powershell
+schtasks /Delete /TN mcprack-sync-vibe /F
+```
+
+- Synced configuration: `%USERPROFILE%\.vibe\config.toml` (or `%VIBE_HOME%`)
+- Tool settings, including the token: `%USERPROFILE%\.config\mcprack\client.env`
+
+These files are protected by the permissions of your user profile; there are no
+Unix file modes on Windows.
 
 ## License
 

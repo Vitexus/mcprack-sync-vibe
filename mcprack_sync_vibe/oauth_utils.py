@@ -345,7 +345,7 @@ def save_tokens(tokens: dict[str, Any], base_url: str) -> None:
     # Write with restrictive permissions
     old_umask = os.umask(0o077)
     try:
-        with open(TOKEN_FILE, 'w') as f:
+        with open(TOKEN_FILE, 'w', encoding='utf-8') as f:
             json.dump(stored_tokens, f, indent=2)
     finally:
         os.umask(old_umask)
@@ -357,7 +357,7 @@ def load_tokens(base_url: str) -> dict[str, Any] | None:
         return None
     
     try:
-        with open(TOKEN_FILE, 'r') as f:
+        with open(TOKEN_FILE, 'r', encoding='utf-8-sig') as f:
             stored_tokens = json.load(f)
         
         if stored_tokens.get("base_url") != base_url:

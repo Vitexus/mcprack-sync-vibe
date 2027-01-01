@@ -59,15 +59,20 @@ KEEP_LOCAL = frozenset({"disabled_tools", "permission", "disabled", "startup_tim
 # Allowed transport types
 
 
+def vibe_home() -> Path:
+    """$VIBE_HOME or ~/.vibe, as Vibe resolves it."""
+    home = os.environ.get("VIBE_HOME", "").strip()
+    return Path(home).expanduser() if home else Path.home() / ".vibe"
+
+
 def vibe_config_path() -> Path:
     """Return the canonical Mistral Vibe config path."""
-    return Path.home() / ".vibe" / "config.toml"
+    return vibe_home() / "config.toml"
 
 
 def vibe_skills_dir() -> Path:
-    """Vibe's user skills: $VIBE_HOME/skills, as Vibe resolves it."""
-    home = os.environ.get("VIBE_HOME", "").strip()
-    return (Path(home).expanduser() if home else Path.home() / ".vibe") / "skills"
+    """Vibe's user skills."""
+    return vibe_home() / "skills"
 
 
 def _skills_settings(settings: ClientSettings, args: argparse.Namespace) -> ClientSettings:
@@ -99,8 +104,7 @@ def _load_vibe_config() -> dict[str, Any]:
     path = vibe_config_path()
     if not path.exists():
         return {}
-    with path.open("rb") as fp:
-        return tomli.load(fp)
+    return tomli.loads(path.read_text(encoding="utf-8-sig"))
 
 
 def _existing_server_map(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -153,7 +157,7 @@ def _write_vibe_config(config: dict[str, Any], dry_run: bool = False) -> int:
     path = vibe_config_path()
     signature = file_signature(path)
     text = tomli_w.dumps(config)
-    if path.is_file() and tomli.loads(path.read_text(encoding="utf-8")) == config:
+    if path.is_file() and tomli.loads(path.read_text(encoding="utf-8-sig")) == config:
         return 0
     if dry_run:
         print(f"dry-run:   would write {path}")
@@ -224,7 +228,7 @@ def get_settings_with_oauth(base_url: str, args: argparse.Namespace) -> ClientSe
     if args.token_file:
         token_path = Path(args.token_file)
         if token_path.exists():
-            with token_path.open() as fp:
+            with token_path.open(encoding="utf-8-sig") as fp:
                 token = fp.read().strip()
             settings = ClientSettings(
                 url=settings.url if hasattr(settings, 'url') else (args.mcprack_url or ""),
